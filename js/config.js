@@ -37,6 +37,9 @@ window.SITE = {
       reschedule: ['Choose a new time.', 'Pick what works for you.'],
     },
 
+    tzIst: 'All times are in India Standard Time (IST, UTC+5:30).',
+    tzYours: 'Your time zone is {tz}. Your local time is shown under each slot.',
+
     heldNote: 'Your time is held until {deadline}. Please pay before then, or it is released for someone else.',
     heldNoteOpen: 'Your time is held while you pay.',   // used when automatic release is off
     payNote: 'Please share a screenshot of the payment after scanning, so I can confirm your slot.',
@@ -46,7 +49,7 @@ window.SITE = {
     policy: {
       title: 'Cancellation & payment policy',
       items: [
-        'Sessions are confirmed once payment is received, at least 24 hrs before the appointment.',
+        'Sessions are confirmed once payment is received.',
         'Cancel 24+ hrs before: 100% refund or full credit towards rescheduling.',
         'Cancel within 24 hrs: 75% refund or partial credit.',
         'Cancel within 2 hrs or no-show: No refund.',

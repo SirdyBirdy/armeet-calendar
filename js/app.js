@@ -10,7 +10,22 @@
   const dayLong = ds => fromKey(ds).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const dayShort = ds => fromKey(ds).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const fmtT = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }).replace(/\u202f/g, ' ');
-  const fmtBy = ms => new Date(ms).toLocaleString('en', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ }).replace(/\u202f/g, ' ');
+  // The visitor's own time zone. Times are always shown in IST, and under them in the visitor's time when it differs.
+  const CLIENT_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })();
+  const tzOffset = (ms, tz) => {
+    const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+      .formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+    return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60000;
+  };
+  const foreign = ms => { try { return !!CLIENT_TZ && tzOffset(ms, CLIENT_TZ) !== 330; } catch (e) { return false; } };
+  const tzName = CLIENT_TZ.replace(/_/g, ' ');
+  const localT = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: CLIENT_TZ }).replace(/\u202f/g, ' ');
+  const dayIn = (ms, tz) => new Date(ms).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz });
+  // "Wed 9 Dec, 11:30 PM to 12:30 AM your time" ('' when the visitor is on IST). The day is added when it differs from the IST day.
+  const localRange = (a, b) => !foreign(a) ? '' : (dayIn(a, CLIENT_TZ) !== dayIn(a, TZ) ? dayIn(a, CLIENT_TZ) + ', ' : '') + localT(a) + ' to ' + localT(b) + ' your time';
+  const tIst = (a, b) => `${fmtT(a)} to ${fmtT(b)} IST` + (foreign(a) ? ` (${localRange(a, b)})` : '');
+  const fmtBy = ms => new Date(ms).toLocaleString('en', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ }).replace(/\u202f/g, ' ')
+    + ' IST' + (foreign(ms) ? ` (${dayIn(ms, CLIENT_TZ)}, ${localT(ms)} your time)` : '');
   const istDate = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
   // A location is whatever name was typed in the admin. Short, address and weekday label come from the server.
   const mkPlace = (id, p) => { p = p || {}; return { id: id, label: p.label || id, address: p.address || id, short: p.short || id, when: p.when || '' }; };
@@ -92,7 +107,7 @@
     box.innerHTML = ids.map(id =>
       (ids.length > 1 ? `<p class="hint where">${where(place(id))}</p>` : '') +
       list.map((s, n) => s.clinic !== id ? '' :
-        `<button class="slot${S.slot && S.slot.i === s.i && S.slot.clinic === s.clinic ? ' sel' : ''}" data-n="${n}">${fmtT(s.start)}<small>to ${fmtT(s.end)}</small></button>`).join('')).join('');
+        `<button class="slot${S.slot && S.slot.i === s.i && S.slot.clinic === s.clinic ? ' sel' : ''}" data-n="${n}">${fmtT(s.start)} IST<small>to ${fmtT(s.end)} IST</small>${foreign(s.start) ? `<small class="loc">${localRange(s.start, s.end)}</small>` : ''}</button>`).join('')).join('');
     $$('.slot').forEach(b => b.onclick = () => { S.slot = list[b.dataset.n]; S.clinic = place(S.slot.clinic); S.notice = ''; renderSlots(); upd(); });
   }
 
@@ -121,7 +136,7 @@
     const h = mv ? T.headings.reschedule : head(S.s); if (h) { $('#title').textContent = h[0]; $('#lead').textContent = h[1]; }
     const pl = S.avail && S.avail.places ? Object.keys(S.avail.places).map(place) : [];
     $('#sum1').textContent = pl.map(c => [c.when, where(c)].filter(Boolean).join(' \u00B7 ')).join('\n');
-    if (S.clinic && S.slot) $('#sum2').textContent = `${dayShort(S.date)} at ${fmtT(S.slot.start)} \u00B7 ${where(S.clinic)}`;
+    if (S.clinic && S.slot) $('#sum2').textContent = `${dayShort(S.date)} at ${tIst(S.slot.start, S.slot.end)} \u00B7 ${where(S.clinic)}`;
     $('#notice').textContent = S.s === 1 ? S.notice : '';
     const early = S.s <= 2;
     $('#bar').style.display = early ? 'flex' : 'none';
@@ -143,7 +158,7 @@
     busy = true; $('#err').textContent = ''; upd();
     try {
       const r = await api.post({
-        action: 'book', clinic: S.clinic.id, loc: LOC, practice: PRACTICE, date: S.date, i: S.slot.i,
+        action: 'book', clinic: S.clinic.id, loc: LOC, practice: PRACTICE, tz: CLIENT_TZ, date: S.date, i: S.slot.i,
         name: $('#fn').value.trim(), email: $('#fe').value.trim(), phone: $('#fp').value.trim(), notes: $('#fm').value.trim(), website: $('#hp').value,
       });
       S.booking = { ...r, date: S.date, clinic: S.clinic };
@@ -157,7 +172,7 @@
 
   function renderPay() {
     const b = S.booking, p = payee(b.clinic, b.date);
-    $('#sum3').textContent = `${dayShort(b.date)} \u00B7 ${fmtT(b.start)} to ${fmtT(b.end)} \u00B7 ${where(b.clinic)}`;
+    $('#sum3').textContent = `${dayShort(b.date)} \u00B7 ${tIst(b.start, b.end)} \u00B7 ${where(b.clinic)}`;
     const link = p.link || `upi://pay?pa=${p.vpa}&pn=${encodeURIComponent(p.name)}&cu=INR`;
     $('#pay').innerHTML = `<div class="qr">${p.qrImage ? `<img id="qrimg" src="${p.qrImage}" alt="UPI QR code">` : qrSvg(link)}</div>
       ${p.caption ? `<p class="cap">${p.caption}</p>` : ''}
@@ -173,7 +188,7 @@
     const b = S.booking, z = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
     $('#nexttitle').parentNode.hidden = false;
     $('#thanks').textContent = T.thanks.title;
-    $('#sum4').textContent = `${dayLong(b.date)}, ${fmtT(b.start)} to ${fmtT(b.end)}. ${where(b.clinic)}.`;
+    $('#sum4').textContent = `${dayLong(b.date)}, ${tIst(b.start, b.end)}. ${where(b.clinic)}.`;
     $('#thanksbody').textContent = T.thanks.body;
     $('#nexttitle').textContent = T.thanks.nextTitle;
     $('#nextstep').textContent = T.payNote;
@@ -208,7 +223,7 @@
   async function confirmMove() {
     busy = true; upd();
     try {
-      const r = await api.post({ action: 'reschedule', id: S.moving.id, token: S.moving.token, date: S.date, i: S.slot.i });
+      const r = await api.post({ action: 'reschedule', id: S.moving.id, token: S.moving.token, date: S.date, i: S.slot.i, tz: CLIENT_TZ });
       S.booking = { ...S.booking, id: r.id || S.booking.id, start: r.start, end: r.end, title: r.title, location: r.location, date: S.date, payBy: r.payBy, paid: r.paid };
       S.moving = null; busy = false;
       if (r.paid) { goto(4); $('#thanks').textContent = T.moved.title; $('#thanksbody').textContent = T.moved.body; $('#nexttitle').parentNode.hidden = true; }
@@ -226,7 +241,7 @@
     try {
       const r = await api.lookup(id, t);
       const hrs = Math.round(r.hoursLeft);
-      $('#cx-info').textContent = `${dayLong(istDate(r.start))}, ${fmtT(r.start)} to ${fmtT(r.end)}. ${where(mkPlace(r.clinic, { address: r.address }))}. ` +
+      $('#cx-info').textContent = `${dayLong(istDate(r.start))}, ${tIst(r.start, r.end)}. ${where(mkPlace(r.clinic, { address: r.address }))}. ` +
         (r.hoursLeft > 0 ? `That is about ${hrs} ${hrs === 1 ? 'hour' : 'hours'} from now.` : 'This session has already started.');
       S.booking = { id, token: t, start: r.start, end: r.end, title: r.title, location: r.address, date: istDate(r.start), payBy: r.payBy, paid: r.paid,
         clinic: mkPlace(r.clinic, { address: r.address, short: r.short }) };
@@ -262,6 +277,12 @@
     }
   }
 
+  /* ---------- time zone banner ---------- */
+  function tzBanner() {
+    const b = $('#tzbanner');
+    b.textContent = T.tzIst + (foreign(Date.now()) ? ' ' + T.tzYours.replace('{tz}', tzName) : '');
+  }
+
   /* ---------- a link without a location ---------- */
   function noLinkView() {
     S.s = 5; upd();
@@ -295,4 +316,5 @@
   else if (qs.get('pay')) payView(qs.get('pay'), qs.get('t') || '');
   else if (!LOC && SITE.apiUrl) noLinkView();
   else goto(1);
+  tzBanner();
 })();

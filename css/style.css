@@ -38,6 +38,8 @@ h1{font-size:48px;font-weight:600;letter-spacing:-.02em;text-align:center}
 .hint{color:var(--sub);font-size:14px}.hint.wide{grid-column:1/-1;text-align:left;padding:8px 0}
 .slots{display:flex;flex-direction:column;gap:8px}
 .slot{padding:14px;border:1px solid var(--line);border-radius:12px;text-align:center;cursor:pointer;font:inherit;font-weight:500;background:none;color:inherit;transition:.2s}
+.tzbanner{background:#f0f6ff;color:#0a4aa0;border-radius:12px;padding:10px 14px;margin:0 0 16px;text-align:center;font-weight:600;font-size:15px}
+.slot small.loc{color:var(--blue);font-weight:500}.slot.sel small.loc{color:#fff}
 .slot small{display:block;font-weight:400;color:var(--sub);font-size:13px;margin-top:2px}
 .slot:hover{border-color:var(--blue);color:var(--blue)}.slot.sel{background:var(--blue);color:#fff;border-color:var(--blue)}
 .slot.sel small{color:#ffffffcc}
